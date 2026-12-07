@@ -16,6 +16,13 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # Los security updates de este ecosistema, todos juntos en un solo PR por repo
+      # (sin esto llega uno por paquete: una alerta de minimatch abria 19 PRs).
+      seguridad:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: cargo
     directory: /src-tauri
@@ -30,6 +37,13 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # Los security updates de este ecosistema, todos juntos en un solo PR por repo
+      # (sin esto llega uno por paquete: una alerta de minimatch abria 19 PRs).
+      seguridad:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   - package-ecosystem: github-actions
     directory: /
@@ -43,3 +57,10 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    groups:
+      # Los security updates de este ecosistema, todos juntos en un solo PR por repo
+      # (sin esto llega uno por paquete: una alerta de minimatch abria 19 PRs).
+      seguridad:
+        applies-to: security-updates
+        patterns:
+          - "*"
