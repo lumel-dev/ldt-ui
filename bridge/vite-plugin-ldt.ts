@@ -210,6 +210,17 @@ const OPS: Record<string, Handler> = {
     }
     return runLdt(['dev', 'stop', b.name])
   },
+  agents: () => runLdt(['agents', 'status']),
+  agentsOpen: async (b) => {
+    if (!isDir(b.repo)) return { ok: false, data: null, error: 'la carpeta no existe' }
+    return runLdt(['agents', 'open', b.repo], 90_000)
+  },
+  agentsFocus: async (b) => {
+    if (typeof b.target !== 'string' || !/^[\w:-]{1,64}$/.test(b.target)) {
+      return { ok: false, data: null, error: 'agente invalido' }
+    }
+    return runLdt(['agents', 'focus', b.target])
+  },
   readLog: async (b) => {
     try {
       const data = await readLog(String(b.path ?? ''), Number(b.offset ?? -1))

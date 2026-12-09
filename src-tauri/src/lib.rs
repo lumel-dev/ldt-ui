@@ -8,8 +8,11 @@
 //! operaciones conocidas, argv armado aca (nunca recibido del frontend), carpetas que
 //! existan, y `read_log` limitado a los `.log` de un directorio `logs/`.
 
+mod terminal;
+
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -57,14 +60,27 @@ fn hidden(cmd: &mut Command) -> &mut Command {
 /// lanzan: de una lista se quitan los tramos que caen en el AppImage, y si no queda nada la
 /// variable no se pasa. Fuera de un AppImage no hace nada.
 fn host_env(cmd: &mut Command) -> &mut Command {
+    for (key, value) in host_env_overrides() {
+        match value {
+            Some(v) => cmd.env(key, v),
+            None => cmd.env_remove(key),
+        };
+    }
+    cmd
+}
+
+/// Los cambios de `host_env` como lista (`None` = sacar la variable), para lo que no se lanza
+/// con un `Command`, como el PTY de la terminal embebida.
+fn host_env_overrides() -> Vec<(OsString, Option<OsString>)> {
     let Some(appdir) = std::env::var_os("APPDIR").filter(|d| !d.is_empty()) else {
-        return cmd;
+        return Vec::new();
     };
     let appdir = PathBuf::from(appdir);
     let inside = |p: &Path| p.starts_with(&appdir);
+    let mut changes = Vec::new();
     for (key, value) in std::env::vars_os() {
         if matches!(key.to_str(), Some("APPDIR" | "APPIMAGE" | "ARGV0" | "OWD" | "PYTHONDONTWRITEBYTECODE")) {
-            cmd.env_remove(&key);
+            changes.push((key, None));
             continue;
         }
         let parts: Vec<PathBuf> = std::env::split_paths(&value).collect();
@@ -73,11 +89,11 @@ fn host_env(cmd: &mut Command) -> &mut Command {
         }
         let kept: Vec<PathBuf> = parts.into_iter().filter(|p| !inside(p) && !p.as_os_str().is_empty()).collect();
         match std::env::join_paths(&kept) {
-            Ok(joined) if !kept.is_empty() => cmd.env(&key, joined),
-            _ => cmd.env_remove(&key),
+            Ok(joined) if !kept.is_empty() => changes.push((key, Some(joined))),
+            _ => changes.push((key, None)),
         };
     }
-    cmd
+    changes
 }
 
 /// En macOS una app abierta desde el Finder o el Dock hereda el PATH de launchd
@@ -373,13 +389,65 @@ async fn open(kind: String, target: String) -> Envelope {
     blocking(move || Envelope::from(open_impl(&kind, &target))).await
 }
 
+/// Los agentes que corren en Herdr: `ldt agents status`. Sin Herdr o sin su servidor, `ldt`
+/// sale con error pero manda igual el JSON, con `error.code`: el frontend lo lee de `data`.
+#[tauri::command]
+async fn agents() -> Envelope {
+    blocking(|| run_ldt(vec!["agents".into(), "status".into()])).await
+}
+
+/// Enfoca el agente de un repo, o crea su workspace y lo arranca (`ldt agents open`).
+#[tauri::command]
+async fn agents_open(repo: String) -> Envelope {
+    if !is_dir(&repo) {
+        return Envelope::err("la carpeta no existe");
+    }
+    blocking(move || run_ldt(vec!["agents".into(), "open".into(), repo])).await
+}
+
+/// Enfoca un agente por pane (`w2:p1`) o nombre, los que da `agents status`.
+#[tauri::command]
+async fn agents_focus(target: String) -> Envelope {
+    let valid = !target.is_empty()
+        && target.len() <= 64
+        && target.chars().all(|c| c.is_ascii_alphanumeric() || "_:-".contains(c));
+    if !valid {
+        return Envelope::err("agente invalido");
+    }
+    blocking(move || run_ldt(vec!["agents".into(), "focus".into(), target])).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(not(windows))]
     adopt_login_path();
 
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![scan, list, start, stop, read_log, open])
-        .run(tauri::generate_context!())
-        .expect("no pude arrancar la app");
+        .plugin(tauri_plugin_notification::init())
+        .manage(terminal::Terminal::default())
+        .invoke_handler(tauri::generate_handler![
+            scan,
+            list,
+            start,
+            stop,
+            read_log,
+            open,
+            agents,
+            agents_open,
+            agents_focus,
+            terminal::terminal_open,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_close,
+        ])
+        .build(tauri::generate_context!())
+        .expect("no pude arrancar la app")
+        .run(|app, event| {
+            // Al salir se mata el cliente de Herdr, no su servidor: los agentes siguen y la
+            // proxima vez que se abra la vista se reengancha la misma sesion.
+            if let tauri::RunEvent::Exit = event {
+                use tauri::Manager;
+                app.state::<terminal::Terminal>().close();
+            }
+        });
 }

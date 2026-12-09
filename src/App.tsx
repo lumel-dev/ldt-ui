@@ -1,23 +1,35 @@
-import { useState, type FormEvent } from 'react'
-import { FolderIcon, RefreshCwIcon, SearchIcon } from 'lucide-react'
+import { useCallback, useState, type FormEvent } from 'react'
+import { BotIcon, FolderIcon, LayoutGridIcon, RefreshCwIcon, SearchIcon } from 'lucide-react'
+import { AgentsView } from '@/components/agents-view'
 import { LogSheet } from '@/components/log-sheet'
 import { ProjectCard } from '@/components/project-card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { agentsOf, needsAttention, useAgents } from '@/hooks/use-agents'
 import { useWorkspace, type ProjectView } from '@/hooks/use-workspace'
+import type { Agent } from '@/lib/ldt'
 import { cn } from '@/lib/utils'
 
-type Filter = 'all' | 'favorites' | 'running'
+type Filter = 'all' | 'favorites' | 'running' | 'attention'
+type View = 'projects' | 'agents'
+
+const VIEWS: { id: View; label: string; icon: typeof BotIcon }[] = [
+  { id: 'projects', label: 'Proyectos', icon: LayoutGridIcon },
+  { id: 'agents', label: 'Agentes', icon: BotIcon },
+]
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Todos' },
   { id: 'favorites', label: 'Favoritos' },
   { id: 'running', label: 'Corriendo' },
+  { id: 'attention', label: 'Necesitan atención' },
 ]
 
-function matches(p: ProjectView, filter: Filter, query: string) {
+// `agents` es null sin Herdr: ahí el filtro de atención no tiene de qué agarrarse.
+function matches(p: ProjectView, filter: Filter, query: string, agents: Agent[] | null) {
   if (filter === 'favorites' && !p.favorite) return false
+  if (filter === 'attention' && !agents?.some(needsAttention)) return false
   if (filter === 'running' && p.status.kind !== 'running' && p.status.kind !== 'starting') return false
   if (!query) return true
   const q = query.toLowerCase()
@@ -65,6 +77,23 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [logsFor, setLogsFor] = useState<string | null>(null)
   const [editingRoot, setEditingRoot] = useState(false)
+  const [view, setView] = useState<View>('projects')
+  // La terminal de Agentes arranca la primera vez que se abre la pestaña y después queda
+  // montada: desmontarla cerraría el cliente de Herdr.
+  const [agentsOpened, setAgentsOpened] = useState(false)
+  // Cada vez que se pide la pestaña (el botón, "Ver", "Abrir agente"): si el cliente de Herdr
+  // se había cerrado, la vista se vuelve a enganchar.
+  const [agentsWake, setAgentsWake] = useState(0)
+  const showView = useCallback((v: View) => {
+    setView(v)
+    if (v === 'agents') {
+      setAgentsOpened(true)
+      setAgentsWake((n) => n + 1)
+    }
+  }, [])
+  const showAgents = useCallback(() => showView('agents'), [showView])
+  const ag = useAgents(showAgents)
+  const agentsFor = (p: ProjectView) => (ag.available ? agentsOf(ag.agents, p.root) : null)
 
   if (!ws.root) {
     return (
@@ -80,14 +109,14 @@ export default function App() {
     )
   }
 
-  const shown = ws.projects.filter((p) => matches(p, filter, query))
+  const shown = ws.projects.filter((p) => matches(p, filter, query, agentsFor(p)))
   const running = ws.projects.filter((p) => p.status.kind === 'running').length
   const logsProject = ws.projects.find((p) => p.slug === logsFor) ?? null
   const logsProc = logsProject && 'proc' in logsProject.status ? logsProject.status.proc : null
 
   return (
-    <div className="min-h-svh">
-      <header className="sticky top-0 z-10 border-b bg-background/75 backdrop-blur-xl">
+    <div className={cn(view === 'agents' ? 'flex h-svh flex-col' : 'min-h-svh')}>
+      <header className="sticky top-0 z-10 shrink-0 border-b bg-background/75 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
           <div className="flex items-center gap-3">
             <Brand />
@@ -102,6 +131,23 @@ export default function App() {
               )}
             </span>
           </div>
+          <nav className="flex rounded-lg border bg-card p-0.5" aria-label="Vista">
+            {VIEWS.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => showView(v.id)}
+                aria-current={view === v.id ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors [&_svg]:size-3.5',
+                  view === v.id ? 'bg-elevated text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <v.icon />
+                {v.label}
+              </button>
+            ))}
+          </nav>
           <div className="min-w-0 flex-1">
             {editingRoot ? (
               <RootForm
@@ -132,10 +178,11 @@ export default function App() {
             <RefreshCwIcon className={cn(ws.scanning && 'animate-spin')} />
           </Button>
         </div>
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 pb-3">
+        <div className={cn('mx-auto flex max-w-7xl flex-wrap items-center gap-2 px-4 pb-3', view !== 'projects' && 'hidden')}>
           <div className="flex rounded-lg border bg-card p-0.5">
-            {FILTERS.map((f) => {
-              const count = ws.projects.filter((p) => matches(p, f.id, '')).length
+            {FILTERS.filter((f) => f.id !== 'attention' || ag.available).map((f) => {
+              const count = ws.projects.filter((p) => matches(p, f.id, '', agentsFor(p))).length
+              const alert = f.id === 'attention' && count > 0
               return (
                 <button
                   key={f.id}
@@ -149,7 +196,12 @@ export default function App() {
                   )}
                 >
                   {f.label}
-                  <span className={cn('tabular-nums', filter === f.id ? 'text-brand' : 'text-muted-foreground/60')}>
+                  <span
+                    className={cn(
+                      'tabular-nums',
+                      alert ? 'text-amber-400' : filter === f.id ? 'text-brand' : 'text-muted-foreground/60',
+                    )}
+                  >
                     {count}
                   </span>
                 </button>
@@ -168,7 +220,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6">
+      <main className={cn('mx-auto max-w-7xl px-4 py-6', view !== 'projects' && 'hidden')}>
         {ws.error && (
           <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
             {ws.error}
@@ -190,11 +242,20 @@ export default function App() {
                 onStop={(proc) => ws.stop(p, proc)}
                 onLogs={() => setLogsFor(p.slug)}
                 onFavorite={() => ws.toggleFavorite(p.slug)}
+                agents={agentsFor(p)}
+                onOpenAgent={() => void ag.open(p.root)}
+                onFocusAgent={(a) => void ag.focus(a)}
               />
             ))}
           </div>
         )}
       </main>
+
+      {agentsOpened && (
+        <section className={cn('flex min-h-0 flex-1 flex-col', view !== 'agents' && 'hidden')} aria-label="Agentes">
+          <AgentsView active={view === 'agents'} wake={agentsWake} cwd={ws.root} />
+        </section>
+      )}
 
       <LogSheet title={logsProject?.name ?? ''} proc={logsProc} onClose={() => setLogsFor(null)} />
     </div>

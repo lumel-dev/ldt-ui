@@ -8,6 +8,14 @@ Es la cara humana de [`ldt`](https://github.com/lumel-dev/ldt): toda la detecci�
 manejo de procesos los hace `ldt`, y lo que la UI levanta es lo mismo que ven `ldt status`
 y los agentes de código.
 
+La pestaña **Agentes** tiene [Herdr](https://herdr.dev) corriendo adentro: los agentes de código
+(Claude Code, Codex…) en panes, con su estado y sesiones que sobreviven a cerrar la app. Cada
+tarjeta de proyecto muestra sus agentes y en qué están, con un botón para abrir uno, y cuando un
+agente se queda esperando una respuesta aparece un aviso (y una notificación del sistema si la
+app no está a la vista) que te lleva a ese pane. El filtro "Necesitan atención" junta esos
+proyectos. Herdr se ve con los colores de la app; tu `config.toml` de Herdr no se toca (la app le
+pasa a su cliente una copia con el tema agregado, y si ya elegiste un tema propio, se usa el tuyo).
+
 ![Lumel Devtools UI: la grilla de proyectos, con uno corriendo](docs/screenshot.png)
 
 ## Instalación
@@ -20,6 +28,11 @@ instalador (`install.ps1` en Windows, `install.sh` en Linux y macOS), porque la 
 hace nada por su cuenta: todo se lo pide a `ldt`. Eso a su vez pide Python 3.10+; el
 README de `ldt` tiene el detalle. Los proyectos que levantes necesitan lo suyo (Node,
 Python, Go…), igual que si los levantaras a mano.
+
+Para la pestaña Agentes hace falta además [Herdr](https://herdr.dev) (en Windows,
+`irm https://herdr.dev/install.ps1 | iex`) y un `ldt` 1.5.0 o posterior, que trae `ldt agents`.
+Sin Herdr, la pestaña lo dice y el resto de la app anda igual; con un `ldt` anterior, la app no
+muestra nada de agentes.
 
 Los instaladores no están firmados con un certificado de desarrollador, así que la
 primera vez el sistema pide confirmar. Abajo está cómo, en cada caso.
