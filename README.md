@@ -16,7 +16,9 @@ app no está a la vista) que te lleva a ese pane. El filtro "Necesitan atención
 proyectos. Herdr se ve con los colores de la app; tu `config.toml` de Herdr no se toca (la app le
 pasa a su cliente una copia con el tema agregado, y si ya elegiste un tema propio, se usa el tuyo).
 
-![Lumel Devtools UI: la grilla de proyectos, con uno corriendo](docs/screenshot.png)
+![ldt-ui: la grilla de proyectos, con uno corriendo y el estado de sus agentes](docs/screenshot.png)
+
+![ldt-ui: la pestaña Agentes, con Herdr y un agente trabajando](docs/agentes.png)
 
 ## Instalación
 
