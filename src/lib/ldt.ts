@@ -58,6 +58,49 @@ export interface LogChunk {
 
 export type OpenKind = 'url' | 'folder' | 'terminal' | 'editor'
 
+/** Estado de un agente en Herdr: `blocked` espera una respuesta, `done` terminó y nadie lo miró. */
+export type AgentStatus = 'working' | 'blocked' | 'idle' | 'done' | 'unknown'
+
+export interface Agent {
+  name: string | null
+  agent: string | null
+  status: AgentStatus
+  cwd: string | null
+  repo: string | null
+  repo_name: string | null
+  workspace_id: string
+  pane_id: string
+  terminal_id: string | null
+  focused: boolean
+  title: string | null
+  /** Segundos unix desde que está en este estado; si `since_known` es false, es una cota. */
+  since: number
+  since_known: boolean
+}
+
+export interface AgentsStatus {
+  herdr: { installed: boolean; bin: string | null; session: string; version?: string }
+  server: { running: boolean }
+  agents: Agent[]
+  error?: { code: string; message: string }
+}
+
+/**
+ * Lo que se sabe de Herdr en cada tick. `unsupported`: el `ldt` que encuentra la UI no tiene
+ * `agents` (está en la rama `feat/herdr`); `down`: Herdr no está o su servidor no corre.
+ */
+export type AgentsState =
+  | { kind: 'ok'; agents: Agent[] }
+  | { kind: 'down'; code: string; message: string }
+  | { kind: 'unsupported' }
+
+export interface AgentOpened {
+  action: 'focused' | 'created'
+  workspace_id: string
+  pane_id: string
+  agent: { name: string | null; agent: string | null; status: AgentStatus } | null
+}
+
 export class LdtError extends Error {}
 
 interface Envelope<T> {
@@ -106,6 +149,18 @@ export const ldt = {
   stop: (name: string) => call<{ stopped: string[] }>('stop', { name }),
   readLog: (path: string, offset: number) => call<LogChunk>('readLog', { path, offset }),
   open: (kind: OpenKind, target: string) => call<null>('open', { kind, target }),
+  agentsOpen: (repo: string) => call<AgentOpened>('agentsOpen', { repo }),
+  agentsFocus: (target: string) => call<AgentOpened>('agentsFocus', { target }),
+  /** `ldt agents status`. No tira: un Herdr caído es un estado, no un error de la UI. */
+  agents: async (): Promise<AgentsState> => {
+    const res = await transport<AgentsStatus | null>('agents')
+    if (res.data) checkVersion(res.data)
+    if (res.ok && res.data) return { kind: 'ok', agents: res.data.agents }
+    if (res.data?.error) return { kind: 'down', ...res.data.error }
+    // argparse: "invalid choice: 'agents'". Es un `ldt` sin el grupo, no un Herdr caído.
+    if (/invalid choice/i.test(res.error ?? '')) return { kind: 'unsupported' }
+    return { kind: 'down', code: 'ldt_error', message: res.error ?? 'falló ldt agents status' }
+  },
 }
 
 /** Si un proceso de `ldt` pertenece a un proyecto: mismo criterio que `core.belongs`. */

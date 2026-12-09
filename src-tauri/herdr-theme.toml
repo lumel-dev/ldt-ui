@@ -1,0 +1,28 @@
+# Tema de Herdr con la paleta de la app (src/index.css). La app lo agrega a una copia de la
+# config del usuario y se la pasa al cliente de Herdr que abre en la vista Agentes; ver
+# `themed_config` en src/terminal.rs. Los colores de estado son los -400 de Tailwind que usan
+# las tarjetas (sky = trabajando, amber = espera, emerald = terminó) y el tema de xterm
+# (src/lib/terminal-theme.ts): si se cambia uno, cambiar los tres.
+[theme]
+name = "catppuccin"
+
+[theme.custom]
+panel_bg = "#0d0d14"
+sidebar_bg = "#16161f"
+active_row_bg = "#1e1e2a"
+selection_bg = "#26263a"
+surface_dim = "#16161f"
+surface0 = "#1e1e2a"
+surface1 = "#2a2a3a"
+overlay0 = "#5c5c70"
+overlay1 = "#8b8b9e"
+text = "#f0f0f8"
+subtext0 = "#b4b4c6"
+accent = "#818cf8"
+mauve = "#c084fc"
+blue = "#818cf8"
+teal = "#38bdf8"
+green = "#34d399"
+yellow = "#fbbf24"
+red = "#f87171"
+peach = "#fb923c"
