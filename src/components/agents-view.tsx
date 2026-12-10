@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -38,6 +39,11 @@ export function AgentsView({ active, wake, cwd }: { active: boolean; wake: numbe
   }, [state.kind])
   // La carpeta sólo importa al arrancar el cliente; cambiarla no lo reinicia.
   const cwdRef = useRef(cwd)
+  // Un archivo soltado sobre la ventana sólo se escribe si la pestaña Agentes está a la vista.
+  const activeRef = useRef(active)
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
 
   useEffect(() => {
     const host = hostRef.current
@@ -105,6 +111,45 @@ export function AgentsView({ active, wake, cwd }: { active: boolean; wake: numbe
       })
 
     const onInput = term.onData((data) => session?.write(data))
+
+    // Teclas que xterm.js no traduce como las terminales de escritorio:
+    // - Shift+Enter: xterm manda el mismo `\r` que Enter, y la app de adentro (Claude Code, por
+    //   ejemplo) envía el mensaje. Se manda `ESC CR`, que es lo que configura `/terminal-setup`
+    //   de Claude Code en las terminales sin protocolo de teclado: un salto de línea.
+    // - Ctrl+V, Ctrl+Shift+V y Shift+Insert: xterm convierte Ctrl+V en el carácter de control
+    //   `^V` y cancela el evento, así que el WebView nunca dispara el `paste`. Devolviendo
+    //   false, xterm no lo toca, el WebView pega y xterm manda el texto (con bracketed paste si
+    //   la app lo pidió).
+    term.attachCustomKeyEventHandler((ev) => {
+      if (ev.key === 'Enter' && ev.shiftKey && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+        if (ev.type === 'keydown') {
+          ev.preventDefault()
+          session?.write('\x1b\r')
+        }
+        return false
+      }
+      const pegar =
+        (ev.ctrlKey && !ev.altKey && ev.key.toLowerCase() === 'v') ||
+        (ev.shiftKey && !ev.ctrlKey && !ev.altKey && ev.key === 'Insert')
+      return !pegar
+    })
+
+    // Tauri intercepta los archivos que se sueltan sobre la ventana (el WebView no recibe el
+    // `drop` de HTML), así que las rutas llegan por este evento. Se pegan como en cualquier
+    // terminal: entre comillas si tienen espacios, separadas por espacio.
+    let unlistenDrop: (() => void) | null = null
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        if (event.payload.type !== 'drop' || !activeRef.current || !session) return
+        const paths = event.payload.paths.map((p) => (/\s/.test(p) ? `"${p}"` : p))
+        if (!paths.length) return
+        term.paste(`${paths.join(' ')} `)
+        term.focus()
+      })
+      .then((unlisten) => {
+        if (disposed) unlisten()
+        else unlistenDrop = unlisten
+      })
     const onBinary = term.onBinary((data) => session?.write(data))
     const onResize = term.onResize(({ cols, rows }) => session?.resize(cols, rows))
 
@@ -119,6 +164,7 @@ export function AgentsView({ active, wake, cwd }: { active: boolean; wake: numbe
       observer.disconnect()
       themeWatch.disconnect()
       onInput.dispose()
+      unlistenDrop?.()
       onBinary.dispose()
       onResize.dispose()
       session?.close()

@@ -73,6 +73,12 @@ va por `ldt agents --json` y por los dos transportes, como todo lo demás.
   Agentes (el botón, "Ver", "Abrir agente"). Si el cliente se había cerrado, la vista lo vuelve a
   abrir. Cerrarlo estando en la pestaña deja el aviso con "Volver a enganchar", para no
   reabrirlo apenas se cierra.
+- **xterm.js no se comporta como una terminal de escritorio con el teclado ni al soltar archivos.**
+  Manda el mismo `\r` para Enter y Shift+Enter (se traduce a `ESC CR`, el salto de línea de Claude
+  Code), y convierte Ctrl+V en `^V` cancelando el evento, así que el `paste` del WebView nunca
+  llegaba (el handler de teclas le devuelve false a Ctrl+V, Ctrl+Shift+V y Shift+Insert). Los
+  archivos soltados sobre la ventana no llegan como `drop` de HTML: Tauri los intercepta
+  (`dragDropEnabled`, prendido por defecto) y las rutas se pegan desde `onDragDropEvent`.
 - Oculta, la terminal mide 0: el `ResizeObserver` no ajusta ahí, o Herdr recibiría un 0x0.
 - Al cliente se le sacan las variables `HERDR_*` (menos config, home y bin): si la app se lanzó
   desde un pane de Herdr, se creería anidado en ese pane. Y pasa por `host_env_overrides`, lo mismo
