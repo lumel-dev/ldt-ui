@@ -1,6 +1,5 @@
-# Config unificada de Dependabot de lumel.dev (reemplaza a Renovate).
-# Criterio: minors y patches agrupados en un PR por semana; los majors llegan de a
-# uno y se revisan a mano. Los fixes de seguridad entran apenas salen, en un solo PR por repo.
+# Minors y patches de npm agrupados en un PR por semana; los majors llegan de a uno y se revisan
+# a mano. De cargo y de las actions llegan sólo los security updates.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -46,7 +45,7 @@ updates:
           - "tailwindcss"
           - "@tailwindcss/*"
     ignore:
-      # @types/node: sigue al Node del Dockerfile/.nvmrc (26), no al último major.
+      # @types/node: sigue al Node con el que se compila (26), no al último major.
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
       # typescript 7: typescript-eslint todavía no lo soporta (pide <6.1.0,
