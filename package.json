@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:tauri": "node scripts/check-tauri-versions.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
