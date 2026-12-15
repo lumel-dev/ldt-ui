@@ -185,6 +185,12 @@ dispara `.github/workflows/release.yml`, que arma los instaladores de Windows, L
 se publica a mano. Si el workflow llega en el mismo push que el tag y no arranca,
 `gh workflow run release.yml --ref v<versión>` lo lanza igual.
 
+## Sin CI, con Dependabot
+
+Este repo no tiene CI, a propósito: un PR se prueba en local con `pnpm lint` y `pnpm build` antes de
+mergear. Dependabot sube npm cada semana; del Rust de Tauri y de las actions llegan sólo los
+security updates.
+
 ## Desarrollo
 
 ```bash

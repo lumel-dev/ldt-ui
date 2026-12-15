@@ -1,6 +1,5 @@
-# Repo público: sin PRs de versión (open-pull-requests-limit: 0). El archivo existe
-# para que los security updates que activa la org lleguen asignados a jlumel y
-# aparezcan en el inbox de PRs.
+# Minors y patches de npm agrupados en un PR por semana; los majors llegan de a uno y se revisan
+# a mano. De cargo y de las actions llegan sólo los security updates.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -10,7 +9,7 @@ updates:
       day: monday
       time: "06:00"
       timezone: America/Argentina/Buenos_Aires
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 5
     assignees:
       - jlumel
     commit-message:
@@ -23,7 +22,39 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+      # React, react-dom y sus tipos, en un solo PR.
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+      # Tailwind y su plugin de postcss van en la misma versión.
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
+      # Todo lo demás que no sea major, junto.
+      minor-y-patch:
+        update-types: [minor, patch]
+        exclude-patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+          - "tailwindcss"
+          - "@tailwindcss/*"
+    ignore:
+      # @types/node: sigue al Node con el que se compila (26), no al último major.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # typescript 7: typescript-eslint todavía no lo soporta (pide <6.1.0,
+      # typescript-eslint#10940) y ESLint deja de correr. Se migra a mano; los 6.x llegan solos.
+      - dependency-name: "typescript"
+        versions: [">= 7"]
 
+  # Rust del shell de Tauri: sin PRs de versión, sólo para que los security updates
+  # lleguen asignados.
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
